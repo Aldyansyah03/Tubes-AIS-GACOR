@@ -388,16 +388,16 @@ class _PhoneField extends StatelessWidget {
         ),
         hintText: '812 3456 7890',
         hintStyle: const TextStyle(
-          color: Color(0xFF4A5568),
+          color: AppColors.n600,
           fontSize: 17,
           fontWeight: FontWeight.w500,
         ),
         filled: true,
-        fillColor: const Color(0xFF1A2332),
+        fillColor: AppColors.ink2,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF2D3748), width: 1.5),
+          borderSide: const BorderSide(color: AppColors.n700, width: 1.5),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -434,16 +434,16 @@ class _OtpField extends StatelessWidget {
         counterText: '',
         hintText: '• • • • • •',
         hintStyle: const TextStyle(
-          color: Color(0xFF4A5568),
+          color: AppColors.n600,
           fontSize: 20,
           letterSpacing: 8,
         ),
         filled: true,
-        fillColor: const Color(0xFF1A2332),
+        fillColor: AppColors.ink2,
         contentPadding: const EdgeInsets.symmetric(vertical: 18),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF2D3748), width: 1.5),
+          borderSide: const BorderSide(color: AppColors.n700, width: 1.5),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
