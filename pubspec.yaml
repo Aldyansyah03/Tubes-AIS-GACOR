@@ -1,0 +1,38 @@
+name: sinyalcare_360_flutter
+description: SinyalCare 360 - Telkomsel Network Assurance App
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # State management
+  provider: ^6.1.2
+  # Navigation
+  go_router: ^14.0.0
+  # Charts
+  fl_chart: ^0.69.0
+  # Local storage
+  shared_preferences: ^2.3.2
+  # Date formatting
+  intl: ^0.19.0
+  # Supabase
+  supabase_flutter: ^2.8.4
+  # Map (OpenStreetMap, gratis)
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  # Location & GPS
+  geolocator: ^13.0.2
+  permission_handler: ^11.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
