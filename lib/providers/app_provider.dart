@@ -43,7 +43,6 @@ class AppProvider extends ChangeNotifier {
   // Data
   List<Ticket> _tickets = [];
   List<ChatMessage> _chatMessages = [];
-  List<AreaIssue> _areaIssues = [];
 
   // Background auto-scan
   Timer? _autoScanTimer;
@@ -73,7 +72,6 @@ class AppProvider extends ChangeNotifier {
       List.unmodifiable(_analyticsSamples);
   List<Ticket> get tickets => _tickets;
   List<ChatMessage> get chatMessages => _chatMessages;
-  List<AreaIssue> get areaIssues => _areaIssues;
   bool get loadingTickets => _loadingTickets;
   bool get autoScanRunning => _autoScanRunning;
   DateTime? get lastScanAt => _lastScanAt;
@@ -325,7 +323,6 @@ class AppProvider extends ChangeNotifier {
     final p = phone ?? _pendingPhone;
     await Future.wait([
       _loadTickets(p),
-      _loadAreaIssues(),
       _loadChatHistory(p),
     ]);
   }
@@ -342,18 +339,6 @@ class AppProvider extends ChangeNotifier {
       _tickets = List.from(mockTickets);
     }
     _loadingTickets = false;
-    notifyListeners();
-  }
-
-  Future<void> _loadAreaIssues() async {
-    try {
-      final rows = await fetchAreaIssues();
-      _areaIssues = rows.map(areaIssueFromDb).toList();
-      if (_areaIssues.isEmpty) _areaIssues = List.from(mockAreaIssues);
-    } catch (e) {
-      debugPrint('Load area issues error: $e');
-      _areaIssues = List.from(mockAreaIssues);
-    }
     notifyListeners();
   }
 
@@ -426,23 +411,22 @@ class AppProvider extends ChangeNotifier {
 
     // Auto-ticket generation (Issue 6): trigger a signal ticket when quality
     // is poor, and an outage ticket when the user's location falls inside any
-    // active area-issue radius.
+    // BTS tower coverage area that has an incident.
     await maybeCreateSignalTicket(
       rsrp: sample.network.rsrp,
       latency: sample.network.latencyMs.toDouble(),
     );
 
-    // Check if the user location falls inside any active area outage.
-    for (final issue in _areaIssues) {
-      if (issue.status == 'resolved') continue;
+    // Check if the user location falls within any BTS tower with incident.
+    for (final bts in mockBtsTowers.where((t) => t.hasIncident)) {
       final distanceM = _haversineDistanceMeters(
         sample.approximateLocation.lat,
         sample.approximateLocation.lng,
-        issue.location.latitude,
-        issue.location.longitude,
+        bts.location.latitude,
+        bts.location.longitude,
       );
-      if (distanceM <= issue.radius) {
-        await maybeCreateOutageTicket(issue);
+      if (distanceM <= bts.coverageRadiusM) {
+        await maybeCreateOutageTicket(bts);
       }
     }
 
@@ -602,17 +586,17 @@ class AppProvider extends ChangeNotifier {
     );
   }
 
-  /// Called when the user's location falls inside an active area outage.
-  Future<void> maybeCreateOutageTicket(AreaIssue issue) async {
-    final already = _tickets.any((t) => t.isActive && t.title.contains(issue.title));
+  /// Called when the user's location falls inside a BTS tower with an incident.
+  Future<void> maybeCreateOutageTicket(BtsTower bts) async {
+    final already = _tickets.any((t) => t.isActive && bts.incidentTitle != null && t.title.contains(bts.incidentTitle!));
     if (already) return;
 
     await _createSystemTicket(
-      reason: 'Terdampak gangguan: ${issue.title}',
+      reason: 'Terdampak gangguan: ${bts.incidentTitle ?? bts.name}',
       description:
-          'Lokasi Anda berada dalam radius gangguan aktif. ${issue.description}',
-      location: issue.location,
-      type: issue.type == 'network_congestion' ? 'slow_internet' : 'signal_issue',
+          'Lokasi Anda berada dalam radius BTS bermasalah. ${bts.incidentDescription ?? "Sedang dalam penanganan."}',
+      location: bts.location,
+      type: bts.incidentType == 'network_congestion' ? 'slow_internet' : 'signal_issue',
     );
   }
 
@@ -740,7 +724,6 @@ class AppProvider extends ChangeNotifier {
     _consentAccepted = false;
     _latestOtp = null;
     _tickets = [];
-    _areaIssues = [];
     _chatMessages = [];
     _analyticsSamples.clear();
     _autoScanRunning = false;

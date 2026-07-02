@@ -1,7 +1,6 @@
 // Mock seed data for SinyalCare 360.
-// Heavy datasets (area issues + BTS towers) live in their own files and are
+// Heavy datasets (BTS towers) live in their own files and are
 // re-exported here so other modules only need to import mock_data.dart.
-export 'area_issues_data.dart' show mockAreaIssues;
 export 'bts_towers_data.dart' show mockBtsTowers;
 
 import '../models/models.dart';

@@ -574,52 +574,6 @@ class EligibilityCheck {
   });
 }
 
-// ─── Area Issue ───────────────────────────────────────────────────────────────
-class AreaIssue {
-  final String id;
-  final String type;
-  final String severity;
-  final String title;
-  final String description;
-  final Coordinates location;
-  final String address;
-  final int radius;
-  final int affectedUsers;
-  final DateTime reportedAt;
-  final DateTime? estimatedResolution;
-  final String status;
-  final List<IssueUpdate> updates;
-
-  const AreaIssue({
-    required this.id,
-    required this.type,
-    required this.severity,
-    required this.title,
-    required this.description,
-    required this.location,
-    required this.address,
-    required this.radius,
-    required this.affectedUsers,
-    required this.reportedAt,
-    this.estimatedResolution,
-    required this.status,
-    required this.updates,
-  });
-}
-
-class IssueUpdate {
-  final String id;
-  final DateTime timestamp;
-  final String message;
-  final String author;
-
-  const IssueUpdate({
-    required this.id,
-    required this.timestamp,
-    required this.message,
-    required this.author,
-  });
-}
 
 // ─── Assistant ────────────────────────────────────────────────────────────────
 class ChatMessage {

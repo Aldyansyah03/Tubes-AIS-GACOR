@@ -22,9 +22,8 @@ class IssueMapScreen extends StatefulWidget {
 class _IssueMapScreenState extends State<IssueMapScreen>
     with SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
-  AreaIssue? _selectedIssue;
   BtsTower? _selectedTower;
-  String _layer = 'issues'; // 'issues' | 'towers'
+  String _layer = 'all'; // 'all' | 'problems'
   String _filter = 'all';
   Position? _userPosition;
   bool _loadingLocation = false;
@@ -35,14 +34,13 @@ class _IssueMapScreenState extends State<IssueMapScreen>
   static const _jakartaCenter = LatLng(-6.2146, 106.8451);
   static const _indonesiaCenter = LatLng(-2.5, 118.0);
 
-  List<AreaIssue> get _filteredIssues {
-    if (_filter == 'all') return mockAreaIssues;
-    return mockAreaIssues.where((i) => i.status == _filter).toList();
-  }
-
   List<BtsTower> get _filteredTowers {
-    if (_filter == 'all') return mockBtsTowers;
-    return mockBtsTowers.where((t) => _towerStatusKey(t.status) == _filter).toList();
+    List<BtsTower> towers = _layer == 'problems'
+        ? mockBtsTowers.where((t) => t.hasIncident).toList()
+        : mockBtsTowers;
+
+    if (_filter == 'all') return towers;
+    return towers.where((t) => _towerStatusKey(t.status) == _filter).toList();
   }
 
   /// Maps BTS status to a filter key so a single filter chip set can work.
@@ -141,19 +139,6 @@ class _IssueMapScreenState extends State<IssueMapScreen>
     }
   }
 
-  Color _severityColor(String severity) {
-    switch (severity) {
-      case 'critical':
-        return AppColors.critical;
-      case 'major':
-        return AppColors.poor;
-      case 'moderate':
-        return AppColors.warning;
-      default:
-        return AppColors.info;
-    }
-  }
-
   Color _towerColor(String status) {
     switch (status) {
       case 'operational':
@@ -166,25 +151,6 @@ class _IssueMapScreenState extends State<IssueMapScreen>
         return AppColors.critical;
       default:
         return AppColors.n400;
-    }
-  }
-
-  IconData _issueIcon(String type) {
-    switch (type) {
-      case 'tower_maintenance':
-        return Icons.construction_rounded;
-      case 'network_congestion':
-        return Icons.traffic_rounded;
-      case 'equipment_failure':
-        return Icons.error_outline_rounded;
-      case 'weather_related':
-        return Icons.thunderstorm_rounded;
-      case 'fiber_cut':
-        return Icons.cable_rounded;
-      case 'power_outage':
-        return Icons.power_off_rounded;
-      default:
-        return Icons.warning_amber_rounded;
     }
   }
 
@@ -208,14 +174,13 @@ class _IssueMapScreenState extends State<IssueMapScreen>
 
   void _clearSelection() {
     setState(() {
-      _selectedIssue = null;
       _selectedTower = null;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeIssues = mockAreaIssues.where((i) => i.status != 'resolved').length;
+    final problemTowers = mockBtsTowers.where((t) => t.hasIncident).length;
     final operationalTowers = mockBtsTowers.where((t) => t.status == 'operational').length;
 
     return Scaffold(
@@ -239,141 +204,73 @@ class _IssueMapScreenState extends State<IssueMapScreen>
                 userAgentPackageName: 'com.telkomsel.sinyalcare360',
                 maxZoom: 19,
               ),
-              // Issue circles (issues layer) — circle radius + icon center
-              if (_layer == 'issues') ...[                
-                // Circle layer — radius area
-                CircleLayer(
-                  circles: _filteredIssues.map((issue) {
-                    final color = _severityColor(issue.severity);
-                    return CircleMarker(
-                      point: LatLng(issue.location.latitude, issue.location.longitude),
-                      radius: issue.radius.toDouble(),
-                      useRadiusInMeter: true,
-                      color: color.withValues(alpha: 0.15),
-                      borderColor: color.withValues(alpha: 0.5),
-                      borderStrokeWidth: 2,
-                    );
-                  }).toList(),
-                ),
-                // Marker layer — icon center
-                MarkerLayer(
-                  markers: _filteredIssues.map((issue) {
-                    // ignore: unused_local_variable
-                    final isSelected = _selectedIssue?.id == issue.id;
-                    final color = _severityColor(issue.severity);
-                    return Marker(
-                      point: LatLng(
-                        issue.location.latitude,
-                        issue.location.longitude,
-                      ),
-                      width: isSelected ? 52 : 40,
-                      height: isSelected ? 52 : 40,
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() => _selectedIssue = issue);
-                          _mapController.move(
-                            LatLng(issue.location.latitude, issue.location.longitude),
-                            14,
-                          );
-                        },
-                        child: Container(
-                          width: isSelected ? 52 : 40,
-                          height: isSelected ? 52 : 40,
-                          decoration: BoxDecoration(
+              // BTS tower markers - circle coverage + icon by status
+              // CircleLayer — coverage area for BTS with incident
+              CircleLayer(
+                circles: _filteredTowers.where((t) => t.hasIncident).map((tower) {
+                  final color = _towerColor(tower.status);
+                  return CircleMarker(
+                    point: LatLng(tower.location.latitude, tower.location.longitude),
+                    radius: tower.coverageRadiusM.toDouble(),
+                    useRadiusInMeter: true,
+                    color: color.withValues(alpha: 0.1),
+                    borderColor: color.withValues(alpha: 0.4),
+                    borderStrokeWidth: 1.5,
+                  );
+                }).toList(),
+              ),
+              // Marker layer — icon center
+              MarkerLayer(
+                markers: _filteredTowers.map((tower) {
+                  // ignore: unused_local_variable
+                  final isSelected = _selectedTower?.id == tower.id;
+                  final color = _towerColor(tower.status);
+                  final hasIncident = tower.hasIncident;
+                  return Marker(
+                    point: LatLng(
+                      tower.location.latitude,
+                      tower.location.longitude,
+                    ),
+                    width: hasIncident ? 48 : 36,
+                    height: hasIncident ? 48 : 36,
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() => _selectedTower = tower);
+                        _mapController.move(
+                          LatLng(tower.location.latitude, tower.location.longitude),
+                          13,
+                        );
+                      },
+                      child: Container(
+                        width: hasIncident ? 48 : 36,
+                        height: hasIncident ? 48 : 36,
+                        decoration: BoxDecoration(
+                          color: hasIncident ? color : Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(
                             color: color,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white,
-                              width: isSelected ? 3 : 2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: color.withValues(alpha: isSelected ? 0.5 : 0.3),
-                                blurRadius: isSelected ? 14 : 8,
-                                spreadRadius: isSelected ? 2 : 0,
-                              ),
-                            ],
+                            width: hasIncident ? 2.5 : 2,
                           ),
-                          child: Icon(
-                            _issueIcon(issue.type),
-                            color: Colors.white,
-                            size: isSelected ? 22 : 17,
-                          ),
+                          boxShadow: hasIncident
+                              ? [
+                                  BoxShadow(
+                                    color: color.withValues(alpha: 0.4),
+                                    blurRadius: 10,
+                                    spreadRadius: 1,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Icon(
+                          hasIncident ? Icons.warning_amber_rounded : Icons.cell_tower_rounded,
+                          color: hasIncident ? Colors.white : color,
+                          size: hasIncident ? 20 : 16,
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
-              ],
-              // BTS tower markers (towers layer) — circle coverage + icon by status
-              if (_layer == 'towers') ...[                
-                // CircleLayer — coverage area for BTS with incident
-                CircleLayer(
-                  circles: _filteredTowers.where((t) => t.hasIncident).map((tower) {
-                    final color = _towerColor(tower.status);
-                    return CircleMarker(
-                      point: LatLng(tower.location.latitude, tower.location.longitude),
-                      radius: tower.coverageRadiusM.toDouble(),
-                      useRadiusInMeter: true,
-                      color: color.withValues(alpha: 0.1),
-                      borderColor: color.withValues(alpha: 0.4),
-                      borderStrokeWidth: 1.5,
-                    );
-                  }).toList(),
-                ),
-                // Marker layer — icon center
-                MarkerLayer(
-                  markers: _filteredTowers.map((tower) {
-                    // ignore: unused_local_variable
-                    final isSelected = _selectedTower?.id == tower.id;
-                    final color = _towerColor(tower.status);
-                    final hasIncident = tower.hasIncident;
-                    return Marker(
-                      point: LatLng(
-                        tower.location.latitude,
-                        tower.location.longitude,
-                      ),
-                      width: hasIncident ? 48 : 36,
-                      height: hasIncident ? 48 : 36,
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() => _selectedTower = tower);
-                          _mapController.move(
-                            LatLng(tower.location.latitude, tower.location.longitude),
-                            13,
-                          );
-                        },
-                        child: Container(
-                          width: hasIncident ? 48 : 36,
-                          height: hasIncident ? 48 : 36,
-                          decoration: BoxDecoration(
-                            color: hasIncident ? color : Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: color,
-                              width: hasIncident ? 2.5 : 2,
-                            ),
-                            boxShadow: hasIncident
-                                ? [
-                                    BoxShadow(
-                                      color: color.withValues(alpha: 0.4),
-                                      blurRadius: 10,
-                                      spreadRadius: 1,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Icon(
-                            hasIncident ? Icons.warning_amber_rounded : Icons.cell_tower_rounded,
-                            color: hasIncident ? Colors.white : color,
-                            size: hasIncident ? 20 : 16,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
+                    ),
+                  );
+                }).toList(),
+              ),
               // User location marker
               if (_userPosition != null)
                 MarkerLayer(
@@ -486,8 +383,8 @@ class _IssueMapScreenState extends State<IssueMapScreen>
                                     borderRadius: BorderRadius.circular(99),
                                   ),
                                   child: Text(
-                                    _layer == 'issues'
-                                        ? '$activeIssues aktif'
+                                    _layer == 'problems'
+                                        ? '$problemTowers bermasalah'
                                         : '$operationalTowers online',
                                     style: const TextStyle(
                                       fontSize: 11,
@@ -507,26 +404,26 @@ class _IssueMapScreenState extends State<IssueMapScreen>
                     Row(
                       children: [
                         _LayerToggle(
-                          label: 'Gangguan',
-                          icon: Icons.warning_amber_rounded,
-                          active: _layer == 'issues',
+                          label: 'Semua BTS',
+                          icon: Icons.cell_tower_rounded,
+                          active: _layer == 'all',
                           onTap: () => setState(() {
-                            _layer = 'issues';
+                            _layer = 'all';
                             _filter = 'all';
                             _clearSelection();
-                            _mapController.move(_jakartaCenter, 10);
+                            _mapController.move(_indonesiaCenter, 5);
                           }),
                         ),
                         const SizedBox(width: 8),
                         _LayerToggle(
-                          label: 'Menara BTS',
-                          icon: Icons.cell_tower_rounded,
-                          active: _layer == 'towers',
+                          label: 'Bermasalah',
+                          icon: Icons.warning_amber_rounded,
+                          active: _layer == 'problems',
                           onTap: () => setState(() {
-                            _layer = 'towers';
+                            _layer = 'problems';
                             _filter = 'all';
                             _clearSelection();
-                            _mapController.move(_indonesiaCenter, 5);
+                            _mapController.move(_jakartaCenter, 10);
                           }),
                         ),
                       ],
@@ -536,9 +433,7 @@ class _IssueMapScreenState extends State<IssueMapScreen>
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: _layer == 'issues'
-                            ? _issueFilterChips()
-                            : _towerFilterChips(),
+                        children: _towerFilterChips(),
                       ),
                     ),
                   ],
@@ -550,7 +445,7 @@ class _IssueMapScreenState extends State<IssueMapScreen>
           // ── Right-side controls ──────────────────────────────────────────
           Positioned(
             right: 12,
-            bottom: _selectedIssue != null || _selectedTower != null ? 340 : 140,
+            bottom: _selectedTower != null ? 340 : 140,
             child: Column(
               children: [
                 _MapButton(
@@ -581,7 +476,7 @@ class _IssueMapScreenState extends State<IssueMapScreen>
           ),
 
           // ── Signal status card (bottom-left) ────────────────────────────
-          if (_selectedIssue == null && _selectedTower == null)
+          if (_selectedTower == null)
             Positioned(
               bottom: 24,
               left: 12,
@@ -593,20 +488,6 @@ class _IssueMapScreenState extends State<IssueMapScreen>
                 signalLabel: _signalStrengthLabel(_userPosition),
                 signalColor: _signalColor(_userPosition),
                 onRetry: _initLocation,
-              ),
-            ),
-
-          // ── Selected issue bottom card ──────────────────────────────────
-          if (_selectedIssue != null)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: _IssueBottomCard(
-                issue: _selectedIssue!,
-                severityColor: _severityColor(_selectedIssue!.severity),
-                issueIcon: _issueIcon(_selectedIssue!.type),
-                onClose: _clearSelection,
               ),
             ),
 
@@ -626,8 +507,8 @@ class _IssueMapScreenState extends State<IssueMapScreen>
           // ── Legend ───────────────────────────────────────────────────────
           Positioned(
             left: 12,
-            bottom: _selectedIssue != null || _selectedTower != null ? 340 : 140,
-            child: _layer == 'issues' ? _issuesLegend() : _towersLegend(),
+            bottom: _selectedTower != null ? 340 : 140,
+            child: _towersLegend(),
           ),
         ],
       ),
@@ -635,18 +516,6 @@ class _IssueMapScreenState extends State<IssueMapScreen>
   }
 
   // ── Filter chip builders ────────────────────────────────────────────────────
-  List<Widget> _issueFilterChips() {
-    return [
-      _FilterPill(label: 'Semua', count: mockAreaIssues.length, active: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
-      const SizedBox(width: 6),
-      _FilterPill(label: 'Dalam Proses', count: mockAreaIssues.where((i) => i.status == 'in_progress').length, color: AppColors.poor, active: _filter == 'in_progress', onTap: () => setState(() => _filter = 'in_progress')),
-      const SizedBox(width: 6),
-      _FilterPill(label: 'Monitoring', count: mockAreaIssues.where((i) => i.status == 'monitoring').length, color: AppColors.warning, active: _filter == 'monitoring', onTap: () => setState(() => _filter = 'monitoring')),
-      const SizedBox(width: 6),
-      _FilterPill(label: 'Selesai', count: mockAreaIssues.where((i) => i.status == 'resolved').length, color: AppColors.success, active: _filter == 'resolved', onTap: () => setState(() => _filter = 'resolved')),
-    ];
-  }
-
   List<Widget> _towerFilterChips() {
     return [
       _FilterPill(label: 'Semua', count: mockBtsTowers.length, active: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
@@ -659,30 +528,6 @@ class _IssueMapScreenState extends State<IssueMapScreen>
       const SizedBox(width: 6),
       _FilterPill(label: 'Offline', count: mockBtsTowers.where((t) => t.status == 'offline').length, color: AppColors.critical, active: _filter == 'offline', onTap: () => setState(() => _filter = 'offline')),
     ];
-  }
-
-  Widget _issuesLegend() {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 10)],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _LegendRow(color: AppColors.critical, label: 'Kritis'),
-          _LegendRow(color: AppColors.poor, label: 'Besar'),
-          _LegendRow(color: AppColors.warning, label: 'Sedang'),
-          _LegendRow(color: AppColors.info, label: 'Ringan'),
-          const SizedBox(height: 6),
-          const Divider(height: 1),
-          const SizedBox(height: 6),
-          _LegendRow(color: AppColors.info, label: 'Lokasi Saya', dot: true),
-        ],
-      ),
-    );
   }
 
   Widget _towersLegend() {
@@ -865,9 +710,8 @@ class _FilterPill extends StatelessWidget {
 class _LegendRow extends StatelessWidget {
   final Color color;
   final String label;
-  final bool dot;
 
-  const _LegendRow({required this.color, required this.label, this.dot = false});
+  const _LegendRow({required this.color, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -876,22 +720,11 @@ class _LegendRow extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          dot
-              ? Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: [BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 4)],
-                  ),
-                )
-              : Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-                ),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
           const SizedBox(width: 6),
           Text(label, style: const TextStyle(fontSize: 11, color: AppColors.n600)),
         ],
@@ -1011,167 +844,6 @@ class _SignalStatusCard extends StatelessWidget {
   }
 }
 
-// ── Issue Bottom Card ──────────────────────────────────────────────────────────
-class _IssueBottomCard extends StatelessWidget {
-  final AreaIssue issue;
-  final Color severityColor;
-  final IconData issueIcon;
-  final VoidCallback onClose;
-
-  const _IssueBottomCard({
-    required this.issue,
-    required this.severityColor,
-    required this.issueIcon,
-    required this.onClose,
-  });
-
-  String get _statusLabel {
-    switch (issue.status) {
-      case 'in_progress':
-        return 'Dalam Proses';
-      case 'monitoring':
-        return 'Monitoring';
-      case 'resolved':
-        return 'Selesai';
-      default:
-        return issue.status;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        boxShadow: [BoxShadow(color: Color(0x20000000), blurRadius: 24, offset: Offset(0, -4))],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            margin: const EdgeInsets.only(top: 10),
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(color: AppColors.n200, borderRadius: BorderRadius.circular(2)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: severityColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(issueIcon, size: 22, color: severityColor),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(issue.title,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.n900)),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Icon(Icons.location_on_rounded, size: 12, color: AppColors.n400),
-                              const SizedBox(width: 3),
-                              Expanded(
-                                child: Text(issue.address,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.n400),
-                                    overflow: TextOverflow.ellipsis),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: onClose,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(color: AppColors.n100, shape: BoxShape.circle),
-                        child: const Icon(Icons.close_rounded, size: 16, color: AppColors.n600),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    _StatChip(icon: Icons.people_rounded, label: '${issue.affectedUsers} Terdampak', color: AppColors.n600),
-                    const SizedBox(width: 8),
-                    _StatChip(icon: Icons.radar_rounded, label: '${issue.radius}m radius', color: AppColors.n600),
-                    const SizedBox(width: 8),
-                    _StatChip(icon: Icons.circle_rounded, label: _statusLabel, color: severityColor, filled: true),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(issue.description,
-                    style: const TextStyle(fontSize: 13, color: AppColors.n500, height: 1.5)),
-                if (issue.estimatedResolution != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.2)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.schedule_rounded, size: 14, color: AppColors.warning),
-                        const SizedBox(width: 8),
-                        Text('Estimasi selesai: ${formatDateTime(issue.estimatedResolution!)}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.warning, fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                ],
-                if (issue.updates.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        margin: const EdgeInsets.only(top: 1),
-                        decoration: BoxDecoration(color: severityColor, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(issue.updates.last.message,
-                            style: const TextStyle(fontSize: 12, color: AppColors.n600)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 14),
-                    child: Text('${issue.updates.last.author} · ${formatRelativeTime(issue.updates.last.timestamp)}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.n400)),
-                  ),
-                ],
-                const SizedBox(height: 20),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ── Tower Bottom Card ──────────────────────────────────────────────────────────
 class _TowerBottomCard extends StatelessWidget {
   final BtsTower tower;
@@ -1197,6 +869,8 @@ class _TowerBottomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasIncident = tower.hasIncident;
+
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -1226,18 +900,28 @@ class _TowerBottomCard extends StatelessWidget {
                         color: color.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(Icons.cell_tower_rounded, size: 22, color: color),
+                      child: Icon(
+                        hasIncident ? Icons.warning_amber_rounded : Icons.cell_tower_rounded,
+                        size: 22,
+                        color: color,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tower.name,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.n900)),
+                          Text(
+                            hasIncident && tower.incidentTitle != null
+                                ? tower.incidentTitle!
+                                : tower.name,
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.n900),
+                          ),
                           const SizedBox(height: 2),
-                          Text('${tower.siteId} · ${tower.city}, ${tower.province}',
-                              style: const TextStyle(fontSize: 12, color: AppColors.n400)),
+                          Text(
+                            '${tower.siteId} · ${tower.city}, ${tower.province}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.n400),
+                          ),
                         ],
                       ),
                     ),
@@ -1257,15 +941,51 @@ class _TowerBottomCard extends StatelessWidget {
                   children: [
                     _StatChip(icon: Icons.wifi_rounded, label: tower.technology, color: AppColors.n600),
                     const SizedBox(width: 8),
-                    _StatChip(
-                        icon: Icons.circle_rounded, label: _statusLabel, color: color, filled: true),
+                    _StatChip(icon: Icons.circle_rounded, label: _statusLabel, color: color, filled: true),
                     const SizedBox(width: 8),
                     _StatChip(
-                        icon: Icons.radar_rounded,
-                        label: '${(tower.coverageRadiusM / 1000).toStringAsFixed(1)} km',
-                        color: AppColors.n600),
+                      icon: Icons.radar_rounded,
+                      label: '${(tower.coverageRadiusM / 1000).toStringAsFixed(1)} km',
+                      color: AppColors.n600,
+                    ),
                   ],
                 ),
+                if (hasIncident && tower.incidentDescription != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    tower.incidentDescription!,
+                    style: const TextStyle(fontSize: 13, color: AppColors.n500, height: 1.5),
+                  ),
+                ],
+                if (hasIncident && tower.affectedUsers > 0) ...[
+                  const SizedBox(height: 12),
+                  _StatChip(
+                    icon: Icons.people_rounded,
+                    label: '${tower.affectedUsers} pengguna terdampak',
+                    color: AppColors.n600,
+                  ),
+                ],
+                if (hasIncident && tower.estimatedResolution != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.schedule_rounded, size: 14, color: AppColors.warning),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Estimasi selesai: ${formatDateTime(tower.estimatedResolution!)}',
+                          style: const TextStyle(fontSize: 12, color: AppColors.warning, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

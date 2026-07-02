@@ -97,15 +97,6 @@ Future<List<Map<String, dynamic>>> fetchBtsTowers() async {
   return List<Map<String, dynamic>>.from(res);
 }
 
-// ─── Area Issues ──────────────────────────────────────────────────────────────
-Future<List<Map<String, dynamic>>> fetchAreaIssues() async {
-  final res = await supabase
-      .from('area_issues')
-      .select('*, issue_updates(*)')
-      .order('reported_at', ascending: false);
-  return List<Map<String, dynamic>>.from(res);
-}
-
 // ─── Analytics Samples ────────────────────────────────────────────────────────
 Future<void> insertAnalyticsSample(AnalyticsSample sample) async {
   await supabase.from('analytics_samples').insert({
@@ -231,37 +222,5 @@ BtsTower btsTowerFromDb(Map<String, dynamic> row) {
     province: row['province'] as String,
     status: row['status'] as String,
     coverageRadiusM: row['coverage_radius_m'] as int,
-  );
-}
-
-AreaIssue areaIssueFromDb(Map<String, dynamic> row) {
-  final updates = (row['issue_updates'] as List? ?? [])
-      .map((u) => IssueUpdate(
-            id: u['id'] as String,
-            timestamp: DateTime.parse(u['created_at'] as String),
-            message: u['message'] as String,
-            author: u['author'] as String,
-          ))
-      .toList();
-
-  return AreaIssue(
-    id: row['id'] as String,
-    type: row['type'] as String,
-    severity: row['severity'] as String,
-    title: row['title'] as String,
-    description: row['description'] as String,
-    location: Coordinates(
-      latitude: (row['location_lat'] as num).toDouble(),
-      longitude: (row['location_lng'] as num).toDouble(),
-    ),
-    address: row['address'] as String,
-    radius: row['radius_meters'] as int,
-    affectedUsers: row['affected_users'] as int,
-    reportedAt: DateTime.parse(row['reported_at'] as String),
-    estimatedResolution: row['estimated_resolution'] != null
-        ? DateTime.parse(row['estimated_resolution'] as String)
-        : null,
-    status: row['status'] as String,
-    updates: updates,
   );
 }
